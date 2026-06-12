@@ -5,9 +5,11 @@
  */
 
 #include <mccoutlet/Device.hpp>
+#include <mccoutlet/Config.hpp>
 
 #include <QMainWindow>
 #include <memory>
+#include <optional>
 
 namespace Ui {
 class MainWindow;
@@ -17,11 +19,18 @@ namespace mccoutlet {
 class StreamThread;
 }
 
+struct GuiLaunchOptions {
+    QString config_file;
+    std::optional<mccoutlet::AppConfig> overrides;
+    std::optional<std::string> device_name;
+    bool autostart = false;
+};
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(const QString& config_file = QString(), QWidget* parent = nullptr);
+    explicit MainWindow(const GuiLaunchOptions& options = GuiLaunchOptions{}, QWidget* parent = nullptr);
     ~MainWindow() override;
 
 protected:
@@ -42,6 +51,7 @@ private:
     QString findDefaultConfigFile();
     void updateStatus(const QString& message, bool is_error);
     void setStreaming(bool streaming);
+    void applyOverrides(const GuiLaunchOptions& options);
 
     std::unique_ptr<Ui::MainWindow> ui_;
     std::unique_ptr<mccoutlet::StreamThread> stream_;
