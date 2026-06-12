@@ -21,7 +21,7 @@
 
 #include <lsl_cpp.h>
 
-MainWindow::MainWindow(const QString& config_file, QWidget* parent)
+MainWindow::MainWindow(const GuiLaunchOptions& options, QWidget* parent)
     : QMainWindow(parent)
     , ui_(std::make_unique<Ui::MainWindow>())
 {
@@ -38,9 +38,15 @@ MainWindow::MainWindow(const QString& config_file, QWidget* parent)
 
     refreshDeviceList();
 
-    QString cfg_path = config_file.isEmpty() ? findDefaultConfigFile() : config_file;
+    QString cfg_path = options.config_file.isEmpty() ? findDefaultConfigFile() : options.config_file;
     if (!cfg_path.isEmpty()) {
         loadConfig(cfg_path);
+    }
+
+    applyOverrides(options);
+
+    if (options.autostart) {
+        onLinkButtonClicked();
     }
 }
 
@@ -286,6 +292,14 @@ void MainWindow::saveConfig(const QString& filename) {
 }
 
 QString MainWindow::findDefaultConfigFile() {
+    const QByteArray env_cfg = qgetenv("MCCOUTLET_CONFIG");
+    if (!env_cfg.isEmpty()) {
+        QString env_path = QString::fromLocal8Bit(env_cfg);
+        if (QFileInfo::exists(env_path)) {
+            return env_path;
+        }
+    }
+
     QFileInfo exe_info(QCoreApplication::applicationFilePath());
     QString default_name = exe_info.completeBaseName() + ".cfg";
 
@@ -303,6 +317,39 @@ QString MainWindow::findDefaultConfigFile() {
     }
 
     return QString();
+}
+
+
+void MainWindow::applyOverrides(const GuiLaunchOptions& options) {
+    if (options.device_name && !options.device_name->empty()) {
+        QString needle = QString::fromStdString(*options.device_name);
+        for (int i = 0; i < ui_->input_device->count(); ++i) {
+            if (ui_->input_device->itemText(i).contains(needle, Qt::CaseInsensitive)) {
+                ui_->input_device->setCurrentIndex(i);
+                break;
+            }
+        }
+    }
+
+    if (!options.overrides) return;
+    const auto& cfg = *options.overrides;
+
+    ui_->input_name->setText(QString::fromStdString(cfg.stream_name));
+    ui_->input_type->setText(QString::fromStdString(cfg.stream_type));
+
+    int comboIdx = ui_->input_device->findData(cfg.device_index);
+    if (comboIdx >= 0) ui_->input_device->setCurrentIndex(comboIdx);
+
+    ui_->input_low_chan->setValue(cfg.low_channel);
+    ui_->input_high_chan->setValue(cfg.high_channel);
+    ui_->input_srate->setValue(cfg.sample_rate);
+
+    if (cfg.range >= 0) {
+        int rangeIdx = ui_->input_range->findData(cfg.range);
+        if (rangeIdx >= 0) ui_->input_range->setCurrentIndex(rangeIdx);
+    }
+
+    ui_->input_data_format->setCurrentIndex(cfg.scaled ? 0 : 1);
 }
 
 void MainWindow::updateStatus(const QString& message, bool is_error) {
